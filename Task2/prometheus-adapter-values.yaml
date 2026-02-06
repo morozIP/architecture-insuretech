@@ -1,0 +1,22 @@
+﻿# Настройка подключения к вашему Prometheus
+prometheus:
+  # URL сервиса, который мы нашли через kubectl get svc -n monitoring
+  url: http://prometheus-kube-prometheus-prometheus.monitoring.svc.cluster.local
+  port: 9090
+
+# Описание правил трансформации метрик
+rules:
+  custom:
+    - seriesQuery: 'http_requests_total{namespace!="",pod!=""}'
+      resources:
+        overrides:
+          # Связываем лейблы из Prometheus с ресурсами Kubernetes
+          namespace: {resource: "namespace"}
+          pod: {resource: "pod"}
+      name:
+        # Ищем метрики, заканчивающиеся на _total
+        matches: "^(.*)_total"
+        # Переименовываем их для HPA в _per_second
+        as: "${1}_per_second"
+      # Главная магия: вычисляем скорость изменения счётчика за последние 2 минуты
+      metricsQuery: 'sum(rate(<<.Series>>{<<.LabelMatchers>>}[2m])) by (<<.GroupBy>>)'
